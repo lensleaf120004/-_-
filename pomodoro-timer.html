@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>轉盤計時器 · Focus Dial</title>
+<style>
+  :root{
+    --bg: #1b1a19;
+    --face: #232120;
+    --face-edge: #2f2c2a;
+    --brass: #c9a227;
+    --brass-dim: #6b5a25;
+    --ink: #f2ede4;
+    --ink-dim: #8a8580;
+    --focus: #e8472b;
+    --focus-dim: #5c2018;
+    --rest: #3fa088;
+    --rest-dim: #1c4038;
+    --ring-track: #34302d;
+    font-size: 16px;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #241f1d 0%, var(--bg) 55%);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 16px;
+  }
+
+  .machine{
+    width: min(420px, 100%);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap: 22px;
+  }
+
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:8px;
+    color: var(--ink-dim);
+    letter-spacing: 0.14em;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+  }
+  .brand b{
+    color: var(--brass);
+    font-weight: 700;
+  }
+
+  /* ---- dial ---- */
+  .dial-wrap{
+    position: relative;
+    width: 300px;
+    height: 300px;
+    filter: drop-shadow(0 18px 30px rgba(0,0,0,0.45));
+  }
+  svg{ width:100%; height:100%; display:block; }
+
+  .face-bg{ fill: var(--face); stroke: var(--face-edge); stroke-width: 2; }
+  .track{ fill:none; stroke: var(--ring-track); stroke-width: 10; }
+  .progress{
+    fill:none;
+    stroke-width: 10;
+    stroke-linecap: butt;
+    transform: rotate(-90deg);
+    transform-origin: 150px 150px;
+    transition: stroke 0.4s ease;
+  }
+  .tick{ stroke: var(--brass-dim); stroke-width: 1.4; }
+  .tick.major{ stroke: var(--brass); stroke-width: 2.2; }
+
+  .needle{
+    transition: transform 0.9s cubic-bezier(.44,1.4,.6,1);
+    transform-origin: 150px 150px;
+  }
+  .needle-line{ stroke: var(--brass); stroke-width: 2; }
+  .needle-cap{ fill: var(--brass); }
+
+  .readout{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    pointer-events:none;
+  }
+  .time{
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 3.2rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  .mode-label{
+    margin-top: 8px;
+    font-size: 0.68rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    transition: color 0.3s ease;
+  }
+
+  /* ---- rotary mode switch ---- */
+  .switch{
+    display:flex;
+    background: var(--face);
+    border: 1px solid var(--face-edge);
+    border-radius: 999px;
+    padding: 4px;
+    gap: 4px;
+    position: relative;
+  }
+  .switch button{
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font: inherit;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    padding: 9px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.25s ease;
+  }
+  .switch button.active{ color: var(--bg); font-weight: 600; }
+  .switch .thumb{
+    position:absolute;
+    top:4px; bottom:4px; left:4px;
+    width: calc(33.33% - 2.66px);
+    border-radius: 999px;
+    background: var(--brass);
+    transition: transform 0.3s cubic-bezier(.5,0,.2,1), background 0.3s ease;
+  }
+
+  /* ---- controls ---- */
+  .controls{
+    display:flex;
+    align-items:center;
+    gap: 14px;
+  }
+  .btn{
+    font: inherit;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: 999px;
+    cursor: pointer;
+    border: 1px solid var(--face-edge);
+    background: var(--face);
+    color: var(--ink);
+    padding: 13px 26px;
+    transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .btn:hover{ border-color: var(--brass-dim); }
+  .btn:active{ transform: scale(0.96); }
+  .btn.primary{
+    background: var(--focus);
+    border-color: var(--focus);
+    color: #1b1a19;
+    padding: 13px 34px;
+  }
+  .btn.primary.resting{ background: var(--rest); border-color: var(--rest); }
+  .btn.ghost{ background: transparent; }
+  .btn:focus-visible{ outline: 2px solid var(--brass); outline-offset: 2px; }
+
+  /* ---- session tally ---- */
+  .tally{
+    display:flex;
+    gap: 10px;
+    align-items:center;
+  }
+  .tomato{
+    width: 14px; height: 14px;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    background: var(--ring-track);
+    position: relative;
+    transition: background 0.4s ease, transform 0.3s ease;
+  }
+  .tomato::before{
+    content:"";
+    position:absolute;
+    top:-4px; left:50%;
+    width:4px; height:6px;
+    background: var(--ring-track);
+    transform: translateX(-50%);
+    border-radius: 2px;
+    transition: background 0.4s ease;
+  }
+  .tomato.filled{ background: var(--focus); transform: scale(1.08); }
+  .tomato.filled::before{ background: #6b8f4e; }
+
+  .hint{
+    color: var(--ink-dim);
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+  }
+  .hint kbd{
+    font-family: inherit;
+    background: var(--face);
+    border: 1px solid var(--face-edge);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .needle, .progress, .thumb, .btn, .tomato{ transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+  <main class="machine">
+    <div class="brand">focus <b>DIAL</b> 01</div>
+
+    <div class="dial-wrap">
+      <svg viewBox="0 0 300 300">
+        <circle class="face-bg" cx="150" cy="150" r="140"/>
+        <circle class="track" cx="150" cy="150" r="120"/>
+        <circle id="progress" class="progress" cx="150" cy="150" r="120"
+                stroke-dasharray="753.98" stroke-dashoffset="0"/>
+        <g id="ticks"></g>
+        <g id="needle" class="needle">
+          <line class="needle-line" x1="150" y1="150" x2="150" y2="42"/>
+          <circle class="needle-cap" cx="150" cy="150" r="5"/>
+        </g>
+      </svg>
+      <div class="readout">
+        <div class="time" id="time">25:00</div>
+        <div class="mode-label" id="modeLabel">專注時段</div>
+      </div>
+    </div>
+
+    <div class="switch" id="switch">
+      <div class="thumb" id="thumb"></div>
+      <button data-mode="focus" class="active">專注 25</button>
+      <button data-mode="short">短休 5</button>
+      <button data-mode="long">長休 15</button>
+    </div>
+
+    <div class="controls">
+      <button class="btn ghost" id="resetBtn" aria-label="重置">重置</button>
+      <button class="btn primary" id="startBtn">開始</button>
+    </div>
+
+    <div class="tally" id="tally" aria-label="本輪已完成的專注次數"></div>
+    <div class="hint">按 <kbd>Space</kbd> 開始／暫停　每完成 4 次專注會自動建議長休息</div>
+  </main>
+
+<script>
+(function(){
+  const MODES = {
+    focus: { label: '專注時段', minutes: 25, color: '#e8472b' },
+    short: { label: '短休息',   minutes: 5,  color: '#3fa088' },
+    long:  { label: '長休息',   minutes: 15, color: '#3fa088' },
+  };
+  const RADIUS = 120;
+  const CIRC = 2 * Math.PI * RADIUS;
+
+  const timeEl = document.getElementById('time');
+  const modeLabelEl = document.getElementById('modeLabel');
+  const progressEl = document.getElementById('progress');
+  const needleEl = document.getElementById('needle');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const switchEl = document.getElementById('switch');
+  const thumbEl = document.getElementById('thumb');
+  const tallyEl = document.getElementById('tally');
+  const ticksG = document.getElementById('ticks');
+
+  let mode = 'focus';
+  let totalSeconds = MODES.focus.minutes * 60;
+  let remaining = totalSeconds;
+  let running = false;
+  let intervalId = null;
+  let completedFocusSessions = Number(localStorage.getItem('dial_sessions') || 0);
+
+  progressEl.style.strokeDasharray = CIRC.toFixed(2);
+
+  // draw tick marks (12 major, 60 minor) once
+  (function drawTicks(){
+    const cx = 150, cy = 150, rOuter = 132, rInnerMinor = 126, rInnerMajor = 120;
+    for(let i=0;i<60;i++){
+      const angle = (i / 60) * Math.PI * 2 - Math.PI/2;
+      const major = i % 5 === 0;
+      const rInner = major ? rInnerMajor : rInnerMinor;
+      const x1 = cx + rOuter*Math.cos(angle), y1 = cy + rOuter*Math.sin(angle);
+      const x2 = cx + rInner*Math.cos(angle), y2 = cy + rInner*Math.sin(angle);
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',x1); line.setAttribute('y1',y1);
+      line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+      line.setAttribute('class', 'tick' + (major ? ' major' : ''));
+      ticksG.appendChild(line);
+    }
+  })();
+
+  function renderTally(){
+    tallyEl.innerHTML = '';
+    const inCycle = completedFocusSessions % 4;
+    for(let i=0;i<4;i++){
+      const d = document.createElement('div');
+      d.className = 'tomato' + (i < inCycle ? ' filled' : '');
+      tallyEl.appendChild(d);
+    }
+  }
+
+  function format(s){
+    const m = Math.floor(s/60).toString().padStart(2,'0');
+    const sec = Math.floor(s%60).toString().padStart(2,'0');
+    return m + ':' + sec;
+  }
+
+  function updateVisuals(){
+    timeEl.textContent = format(remaining);
+    modeLabelEl.textContent = MODES[mode].label;
+    const frac = remaining / totalSeconds;
+    progressEl.style.strokeDashoffset = (CIRC * (1 - frac)).toFixed(2);
+    progressEl.style.stroke = MODES[mode].color;
+    needleEl.style.transform = `rotate(${(1-frac)*360}deg)`;
+    document.title = (running ? format(remaining) + ' · ' : '') + 'Focus Dial';
+  }
+
+  function setMode(newMode, resetTime=true){
+    mode = newMode;
+    document.querySelectorAll('.switch button').forEach(b=>{
+      b.classList.toggle('active', b.dataset.mode === newMode);
+    });
+    const idx = ['focus','short','long'].indexOf(newMode);
+    thumbEl.style.transform = `translateX(${idx*100}%)`;
+    startBtn.classList.toggle('resting', newMode !== 'focus');
+    if(resetTime){
+      totalSeconds = MODES[newMode].minutes * 60;
+      remaining = totalSeconds;
+    }
+    updateVisuals();
+  }
+
+  function tick(){
+    remaining -= 1;
+    if(remaining <= 0){
+      remaining = 0;
+      updateVisuals();
+      finishSession();
+      return;
+    }
+    updateVisuals();
+  }
+
+  function playChime(){
+    try{
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [660, 880, 990];
+      notes.forEach((freq, i)=>{
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, ctx.currentTime + i*0.18);
+        gain.gain.linearRampToValueAtTime(0.18, ctx.currentTime + i*0.18 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i*0.18 + 0.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + i*0.18);
+        osc.stop(ctx.currentTime + i*0.18 + 0.42);
+      });
+    }catch(e){ /* audio not available, fail silently */ }
+  }
+
+  function finishSession(){
+    stopTimer();
+    playChime();
+    if(mode === 'focus'){
+      completedFocusSessions += 1;
+      localStorage.setItem('dial_sessions', completedFocusSessions);
+      renderTally();
+      const nextMode = (completedFocusSessions % 4 === 0) ? 'long' : 'short';
+      setMode(nextMode);
+    }else{
+      setMode('focus');
+    }
+  }
+
+  function startTimer(){
+    running = true;
+    startBtn.textContent = '暫停';
+    intervalId = setInterval(tick, 1000);
+  }
+  function stopTimer(){
+    running = false;
+    startBtn.textContent = '開始';
+    clearInterval(intervalId);
+    updateVisuals();
+  }
+  function toggleTimer(){
+    if(remaining <= 0) return;
+    running ? stopTimer() : startTimer();
+  }
+
+  startBtn.addEventListener('click', toggleTimer);
+  resetBtn.addEventListener('click', ()=>{
+    stopTimer();
+    remaining = totalSeconds;
+    updateVisuals();
+  });
+  switchEl.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-mode]');
+    if(!btn) return;
+    stopTimer();
+    setMode(btn.dataset.mode);
+  });
+  document.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){
+      e.preventDefault();
+      toggleTimer();
+    }
+  });
+
+  setMode('focus');
+  renderTally();
+})();
+</script>
+</body>
+</html>
